@@ -1,0 +1,58 @@
+name: Build Draft Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Existing stable tag to release, for example v1.0.0'
+        required: true
+        type: string
+
+concurrency:
+  group: build-draft-release
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  draft:
+    name: Validate tag and create draft
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # Create the draft release; no app token is needed.
+    steps:
+      - name: Checkout main and tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/build-release/go.mod
+          cache: false
+
+      - name: Test release validation
+        working-directory: tools/build-release
+        run: go test ./...
+
+      - name: Validate existing tag
+        env:
+          VERSION: ${{ inputs.version }}
+        working-directory: tools/build-release
+        run: |
+          go run . release-plan --repo ../.. "$VERSION" > "$RUNNER_TEMP/build-release.json"
+          cat "$RUNNER_TEMP/build-release.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # --verify-tag never creates a missing tag. The release remains a draft
+          # until a maintainer explicitly publishes it in GitHub.
+          SHA=$(jq -r '.sha' "$RUNNER_TEMP/build-release.json")
+          gh release create "$VERSION" --target "$SHA" --verify-tag --draft --generate-notes --title "Build $VERSION"

@@ -17,6 +17,18 @@ Instead of `make`, we have decided to use the [task](https://taskfile.dev/) tool
 
 It is strongly recommended to include this submodule under the `hack/common` path in the operator repositories. While most of the coding is designed to work from anywhere within the including repository, there are some workarounds for bugs in `task` which rely on the assumption that this repo is a submodule under `hack/common` in the including repository.
 
+## Versioned Build Releases
+
+Use an exact build release for both the `hack/common` submodule and reusable
+workflow/action references. Keep remote workflow references pinned to the full
+release commit SHA with an exact version comment, for example
+`@<full-commit-sha> # v1.0.0`.
+
+See [Versioned build releases](docs/versioned-releases.md) for the release policy,
+draft-release workflow, opt-in Renovate preset, migration steps and Go alignment
+checker. The first release must be created explicitly; introducing this machinery
+does not publish a version or alter existing consumers.
+
 ## General Setup
 
 To use this repository, first check it out via
@@ -276,6 +288,8 @@ ln -s ./hack/common/Makefile Makefile
 ## GitHub Actions Workflows
 
 This repository provides reusable GitHub Actions workflows that can be called from downstream repositories.
+The examples below use a placeholder release SHA; replace it with the full commit
+of an existing exact release tag. See [Versioned build releases](docs/versioned-releases.md).
 
 ### Available Workflows
 
@@ -353,7 +367,7 @@ permissions:
 
 jobs:
   generate:
-    uses: openmcp-project/build/.github/workflows/renovate-generate.lib.yaml@main
+    uses: openmcp-project/build/.github/workflows/renovate-generate.lib.yaml@<full-commit-sha> # v1.0.0
     secrets: inherit
 ```
 
@@ -384,7 +398,7 @@ on:
 
 jobs:
   homebrew:
-    uses: openmcp-project/build/.github/workflows/homebrew.lib.yaml@main
+    uses: openmcp-project/build/.github/workflows/homebrew.lib.yaml@<full-commit-sha> # v1.0.0
     secrets: inherit
     with:
       username: <user/org name of homebrew tap repo owner>
