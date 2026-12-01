@@ -47,16 +47,11 @@ submodule's version through `.gitmodules`:
     branch = v1.0.0
 ```
 
-The optional preset is referenced in the consumer's `extends` list:
-
-```json
-"github>openmcp-project/build:renovate-config#v1.0.0"
-```
-
-It extends the organization preset, groups build workflow/submodule updates,
-pins workflow SHAs and disables build automerge. It does not automatically update
-its own version suffix or enforce alignment. Review that the gitlink, workflow
-SHAs and version comments agree before merging an update.
+The existing `github>openmcp-project/.github:renovate-config` preset already
+pins workflow SHAs, enables submodule updates and groups build updates together.
+No additional preset is needed. Exact version comments on workflow pins and the
+tag in `.gitmodules` let Renovate track release versions instead of `main`.
+Review that the gitlink, workflow SHAs and version comments agree before merging.
 
 **Git limitation:** a tag in the `branch` field is supported by Renovate, but not
 by `git submodule update --remote`. Normal pinned checkouts use
