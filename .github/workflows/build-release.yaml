@@ -28,31 +28,28 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: tools/build-release/go.mod
-          cache: false
-
-      - name: Test release validation
-        working-directory: tools/build-release
-        run: go test ./...
-
       - name: Validate existing tag
+        id: validate
         env:
           VERSION: ${{ inputs.version }}
-        working-directory: tools/build-release
         run: |
-          go run . release-plan --repo ../.. "$VERSION" > "$RUNNER_TEMP/build-release.json"
-          cat "$RUNNER_TEMP/build-release.json" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected an exact stable version such as v1.0.0" >&2
+            exit 1
+          fi
+          SHA=$(git rev-parse --verify "refs/tags/$VERSION^{commit}")
+          git merge-base --is-ancestor "$SHA" origin/main
+          printf 'sha=%s\n' "$SHA" >> "$GITHUB_OUTPUT"
+          printf 'Validated build release `%s` at `%s`.\n' "$VERSION" "$SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
+          SHA: ${{ steps.validate.outputs.sha }}
         run: |
           # --verify-tag never creates a missing tag. The release remains a draft
           # until a maintainer explicitly publishes it in GitHub.
-          SHA=$(jq -r '.sha' "$RUNNER_TEMP/build-release.json")
           gh release create "$VERSION" --target "$SHA" --verify-tag --draft --generate-notes --title "Build $VERSION"

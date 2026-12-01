@@ -21,8 +21,8 @@ gh workflow run build-release.yaml --repo openmcp-project/build \
   --ref main -f version=v1.0.0
 ```
 
-The workflow runs the Go tests, verifies that the existing tag resolves to a
-commit on `origin/main`, and creates a GitHub draft with generated release notes.
+The workflow validates the version format, verifies that the existing tag resolves
+to a commit on `origin/main`, and creates a GitHub draft with generated release notes.
 It uses `GITHUB_TOKEN` with `contents: write`; no App private key is required.
 
 The tag must already exist. The workflow does not select the next version, create
@@ -32,7 +32,7 @@ of whether the release is still a draft.
 
 Tag protection, approval, successful commit checks and signature verification are
 not enforced by this workflow. Stable release tags are expected to be immutable;
-prereleases and moving version aliases are not supported by the helper.
+prereleases and moving version aliases are not accepted.
 
 ## Consumer references and Renovate
 
@@ -55,31 +55,9 @@ The optional preset is referenced in the consumer's `extends` list:
 
 It extends the organization preset, groups build workflow/submodule updates,
 pins workflow SHAs and disables build automerge. It does not automatically update
-its own version suffix or enforce alignment; grouping is not an atomicity check.
+its own version suffix or enforce alignment. Review that the gitlink, workflow
+SHAs and version comments agree before merging an update.
 
 **Git limitation:** a tag in the `branch` field is supported by Renovate, but not
 by `git submodule update --remote`. Normal pinned checkouts use
 `git submodule update --init --recursive`.
-
-## Read-only Go checks
-
-From the build repository, validate an existing stable tag on `origin/main`:
-
-```sh
-go -C tools/build-release run . release-plan --repo ../.. v1.0.0
-```
-
-From a consumer repository, check version alignment:
-
-```sh
-go -C hack/common/tools/build-release run . check-caller --repo "$PWD"
-```
-
-`check-caller` compares the local tag, `.gitmodules` version, staged gitlink,
-submodule HEAD and one-line remote build references. Metadata and workflow changes
-must be staged and the submodule must be clean. Folded/aliased references are not
-supported. Both commands return JSON on success and a nonzero exit code on failure;
-neither modifies files or contacts GitHub.
-
-The helper has no external dependencies. **Build Version Tests** runs formatting,
-`go test -race ./...` and `go vet ./...` on pushes to `main` and pull requests.
