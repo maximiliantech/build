@@ -1,93 +1,85 @@
 # Versioned build releases
 
-A build version covers the shared workflows, actions, Taskfiles and scripts.
-It does not change how downstream binaries are released.
+A build version is an exact stable Git tag such as `v1.0.0`. It covers the shared
+workflows, actions, Taskfiles and scripts. Downstream binary release behavior is
+unchanged.
 
-Use exact stable tags such as `v1.0.0`: patch for compatible fixes, minor for
-compatible additions, major for breaking changes. Keep remote workflow references
-pinned to the full release commit SHA:
+Remote workflow/action references remain pinned to the tag's full **commit** SHA
+(not an annotated tag's object SHA), with the version in the comment:
 
 ```yaml
 uses: openmcp-project/build/.github/workflows/ci.lib.yaml@<full-commit-sha> # v1.0.0
 ```
 
-## Create a release
+## GitHub release workflow
 
-Before the first release, protect tags against changes/deletion and restrict who
-can create them. Enable immutable releases where available. Review the selected
-commit on `main` and ensure its checks are green; the helper does not verify CI
-results, signatures or approval.
-
-Create an unused version explicitly (`v1.0.0` is the proposed first baseline):
+**Actions → Build Draft Release → Run workflow** accepts a `version` input and
+runs only on `main`:
 
 ```sh
-git fetch origin main --tags
-VERSION=v1.0.0
-SHA=$(git rev-parse origin/main)
-# Review SHA before continuing; follow the organization's tag-signing policy.
-git tag -a "$VERSION" "$SHA" -m "Build $VERSION"
-git push origin "refs/tags/$VERSION"
 gh workflow run build-release.yaml --repo openmcp-project/build \
-  --ref main -f version="$VERSION"
+  --ref main -f version=v1.0.0
 ```
 
-**Build Draft Release** validates the existing tag's syntax and ancestry on
-`main`, then creates a draft with generated notes. Review and publish the draft
-in GitHub. It never creates missing tags or overwrites existing releases.
+The workflow runs the Go tests, verifies that the existing tag resolves to a
+commit on `origin/main`, and creates a GitHub draft with generated release notes.
+It uses `GITHUB_TOKEN` with `contents: write`; no App private key is required.
 
-Tags are visible to Renovate immediately after pushing; the draft is not an
-approval gate. Never move an existing release tag.
+The tag must already exist. The workflow does not select the next version, create
+or move tags, overwrite existing releases, or publish the draft. Publication is a
+separate action in **GitHub → Releases**. Tags are visible to Renovate independently
+of whether the release is still a draft.
 
-## Upgrade a consumer
+Tag protection, approval, successful commit checks and signature verification are
+not enforced by this workflow. Stable release tags are expected to be immutable;
+prereleases and moving version aliases are not supported by the helper.
 
-Start with one pilot after the first release exists. Use the same release commit
-for `hack/common` and every remote `openmcp-project/build/...` reference:
+## Consumer references and Renovate
 
-```sh
-git submodule update --init --recursive
-VERSION=v1.0.0
-git -C hack/common fetch origin "refs/tags/$VERSION:refs/tags/$VERSION"
-git -C hack/common checkout --detach "$VERSION"
-SHA=$(git -C hack/common rev-parse "$VERSION^{commit}")
-git submodule set-branch --branch "$VERSION" hack/common
+`hack/common` and all remote build references use the same release commit. Local
+actions under `./hack/common` follow the submodule's gitlink. Renovate tracks the
+submodule's version through `.gitmodules`:
+
+```ini
+[submodule "hack/common"]
+    path = hack/common
+    url = https://github.com/openmcp-project/build.git
+    branch = v1.0.0
 ```
 
-Update the workflow references to `@$SHA # $VERSION` (the **commit** SHA, not an
-annotated tag's object SHA). Local actions under `./hack/common` follow the gitlink.
-
-Replace the organization preset in the consumer's `extends` list with:
+The optional preset is referenced in the consumer's `extends` list:
 
 ```json
 "github>openmcp-project/build:renovate-config#v1.0.0"
 ```
 
-Keep its other presets and custom rules. The build preset extends the organization
-preset, groups workflow/submodule updates and disables their automerge for review.
-Update the preset's version suffix when upgrading too; grouping does not update
-that reference automatically.
+It extends the organization preset, groups build workflow/submodule updates,
+pins workflow SHAs and disables build automerge. It does not automatically update
+its own version suffix or enforce alignment; grouping is not an atomicity check.
 
-Stage and check the changes:
+**Git limitation:** a tag in the `branch` field is supported by Renovate, but not
+by `git submodule update --remote`. Normal pinned checkouts use
+`git submodule update --init --recursive`.
 
-```sh
-git add .gitmodules .github/workflows hack/common
-go -C hack/common/tools/build-release run . check-caller --repo "$PWD"
-```
+## Read-only Go checks
 
-The read-only checker compares the tag, staged gitlink, clean submodule checkout
-and one-line workflow/action references. It does not support folded/aliased refs.
-Verify the pilot's next Renovate update keeps everything aligned before rolling
-out to more repositories. Secret inheritance cleanup is a separate change.
-
-**Git caveat:** Renovate supports a version tag in `.gitmodules`' `branch` field,
-but `git submodule update --remote` does not. Use `--init --recursive` for normal
-checkouts and the fetch/checkout commands above for manual upgrades.
-
-## Local checks
-
-The Go helper has no external dependencies:
+From the build repository, validate an existing stable tag on `origin/main`:
 
 ```sh
 go -C tools/build-release run . release-plan --repo ../.. v1.0.0
-go -C tools/build-release test -race ./...
-go -C tools/build-release vet ./...
 ```
+
+From a consumer repository, check version alignment:
+
+```sh
+go -C hack/common/tools/build-release run . check-caller --repo "$PWD"
+```
+
+`check-caller` compares the local tag, `.gitmodules` version, staged gitlink,
+submodule HEAD and one-line remote build references. Metadata and workflow changes
+must be staged and the submodule must be clean. Folded/aliased references are not
+supported. Both commands return JSON on success and a nonzero exit code on failure;
+neither modifies files or contacts GitHub.
+
+The helper has no external dependencies. **Build Version Tests** runs formatting,
+`go test -race ./...` and `go vet ./...` on pushes to `main` and pull requests.

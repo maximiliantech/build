@@ -20,9 +20,9 @@ It is strongly recommended to include this submodule under the `hack/common` pat
 ## Versioned Build Releases
 
 Pin `hack/common` and reusable workflows/actions to the same release commit.
-See [Versioned build releases](docs/versioned-releases.md) for creating a release,
-upgrading consumers and checking version alignment. Releases are created explicitly;
-this setup does not publish a version or change existing consumers.
+See [Versioned build releases](docs/versioned-releases.md) for the GitHub release
+workflow, consumer references and read-only Go checks. The workflow creates drafts
+from existing tags; it does not create tags or publish releases automatically.
 
 ## General Setup
 
