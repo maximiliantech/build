@@ -19,15 +19,10 @@ It is strongly recommended to include this submodule under the `hack/common` pat
 
 ## Versioned Build Releases
 
-Use an exact build release for both the `hack/common` submodule and reusable
-workflow/action references. Keep remote workflow references pinned to the full
-release commit SHA with an exact version comment, for example
-`@<full-commit-sha> # v1.0.0`.
-
-See [Versioned build releases](docs/versioned-releases.md) for the release policy,
-draft-release workflow, opt-in Renovate preset, migration steps and Go alignment
-checker. The first release must be created explicitly; introducing this machinery
-does not publish a version or alter existing consumers.
+Pin `hack/common` and reusable workflows/actions to the same release commit.
+See [Versioned build releases](docs/versioned-releases.md) for creating a release,
+upgrading consumers and checking version alignment. Releases are created explicitly;
+this setup does not publish a version or change existing consumers.
 
 ## General Setup
 
