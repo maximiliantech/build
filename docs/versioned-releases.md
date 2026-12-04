@@ -1,8 +1,8 @@
 # Versioned build releases
 
-A build version is an exact stable Git tag such as `v1.0.0`. It covers the shared
-workflows, actions, Taskfiles and scripts. Downstream binary release behavior is
-unchanged.
+A build version is a Git tag such as `v1.0.0` or `v1.1.0-rc.1`. It covers the
+shared workflows, actions, Taskfiles and scripts. Downstream binary release
+behavior is unchanged.
 
 Remote workflow/action references remain pinned to the tag's full **commit** SHA
 (not an annotated tag's object SHA), with the version in the comment:
@@ -13,26 +13,40 @@ uses: openmcp-project/build/.github/workflows/ci.lib.yaml@<full-commit-sha> # v1
 
 ## GitHub release workflow
 
-**Actions → Build Draft Release → Run workflow** accepts a `version` input and
-runs only on `main`:
+1. **Choose a reviewed commit on `main` and an unused version.** Use a stable
+   version such as `v1.0.0` or a prerelease such as `v1.1.0-rc.1`. The commit's
+   checks should be green, and it must include this release workflow.
 
-```sh
-gh workflow run build-release.yaml --repo openmcp-project/build \
-  --ref main -f version=v1.0.0
-```
+2. **Create and push the tag.** From a clone of the build repository:
 
-The workflow validates the version format, verifies that the existing tag resolves
-to a commit on `origin/main`, and creates a GitHub draft with generated release notes.
-It uses `GITHUB_TOKEN` with `contents: write`; no App private key is required.
+   ```sh
+   git fetch origin main --tags
+   VERSION=v1.0.0
+   SHA=$(git rev-parse origin/main)
+   # Verify SHA is the reviewed commit you want to release.
+   git tag -a "$VERSION" "$SHA" -m "Build $VERSION"
+   git push origin "refs/tags/$VERSION"
+   ```
 
-The tag must already exist. The workflow does not select the next version, create
-or move tags, overwrite existing releases, or publish the draft. Publication is a
-separate action in **GitHub → Releases**. Tags are visible to Renovate independently
-of whether the release is still a draft.
+   Follow the repository's tag protection and signing policy; never move an
+   existing release tag. Tags become visible to Renovate immediately, even
+   before the release is published.
 
-Tag protection, approval, successful commit checks and signature verification are
-not enforced by this workflow. Stable release tags are expected to be immutable;
-prereleases and moving version aliases are not accepted.
+3. **Check the automatically started workflow.** Open **Actions → Build Draft
+   Release** and wait for **Validate tag and create draft** to succeed. The tag
+   push starts the workflow; there is no manual version input. It validates the
+   version and that the tagged commit belongs to `main`, then creates a draft
+   with generated notes. Prerelease tags produce drafts marked as prereleases.
+   Invalid versions, off-main commits and existing releases cause the run to fail.
+
+4. **Review and publish the draft.** Open **GitHub → Releases**, edit the draft
+   for your version, review its tag and notes, and click **Publish release**.
+   Publication is not automatic.
+
+The workflow uses `GITHUB_TOKEN` with `contents: write`; no App private key is
+required. It does not create or move tags, or enforce tag protection, approval,
+commit checks or signature verification. Moving aliases such as `v1` are not
+release versions. Deleted tags do not create releases.
 
 ## Consumer references and Renovate
 
